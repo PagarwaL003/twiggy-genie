@@ -12,10 +12,12 @@ jobs:
         with:
           fetch-depth: 0 # full history, so the secret scan covers every commit
 
+      # Scans the whole git history. (gitleaks-action scans "<first>^..HEAD",
+      # which fails on a repository's very first push.)
       - name: Scan for committed secrets
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git --redact --verbose .
 
       - uses: actions/setup-node@v4
         with:
