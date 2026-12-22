@@ -222,6 +222,26 @@ export const toolCalls = pgTable(
   (t) => [index("tool_calls_user_idx").on(t.userId)],
 );
 
+// ---------- Genie chat ----------
+
+// One row per conversation. `state` is Genie's working memory (pending
+// confirmation, constraints the user stated in chat, last dish talked about,
+// clarifying questions used); `messages` is the short text history sent to the LLM.
+export const genieSessions = pgTable(
+  "genie_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    state: jsonb("state").$type<Record<string, unknown>>().notNull().default({}),
+    messages: jsonb("messages").$type<{ role: "user" | "assistant"; content: string }[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("genie_sessions_user_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Profile = typeof profiles.$inferSelect;
 export type Restaurant = typeof restaurants.$inferSelect;
