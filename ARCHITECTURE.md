@@ -91,6 +91,36 @@ course or tags, so "biryani" does not return every dish at a biryani restaurant.
 the cuisine, or, when every word is in it, the restaurant's name. Ranking: open first, dish matches
 before name matches, then rating and ETA. An empty result carries a `hint` and `did_you_mean`.
 
+## Genie (the web agent)
+
+"The LLM proposes, code decides." One turn (`src/server/genie/engine.ts`):
+
+1. Load the session (`genie_sessions`): pending confirmation, constraints stated in chat, last dish, last
+   order, clarifying questions used, and the last 20 messages.
+2. Constraints in the message ("no dairy", "I'm vegetarian", "under ₹500 total") are parsed by code
+   (`constraints.ts`) and merged into the profile that the MCP server enforces for this chat. Merging only
+   tightens: an allergen or a stricter diet can be added, never removed.
+3. Code router: if a preview is pending, `affirm.ts` classifies the reply without an LLM. A clear yes makes
+   **code** call `place_order`; a server answer of `RECONFIRMATION_REQUIRED` (above ₹2,000) makes code ask
+   once more; "no" clears it; anything else (an edit, a question) drops the old preview and goes to the LLM.
+4. Agent loop (AI SDK `streamText`, up to 8 steps): the LLM gets the MCP tools minus `place_order`, plus
+   `ask_clarifying_question`, which is removed after one use until the agent acts. The trusted state (cart,
+   last dish, stated limits) goes in the system prompt; tool output stays marked as untrusted.
+5. Post-checks: a changed cart with no preview gets one from code; a preview above a stated max total is
+   not offered for confirmation; a reply claiming an order was placed when none was is corrected.
+
+Genie talks to the MCP server through the official MCP client, with its fetch handed to an in-process
+handler already authenticated as the user. So Genie, Claude Desktop and the graders' agent all hit the same
+tool code and guardrails, without a network hop. Calls are logged with source `genie`.
+
+Models: free tiers, Gemini (`GENIE_MODEL`) first and Groq (`GENIE_FALLBACK_MODEL`) second. If the first
+fails before producing any output (rate limit, outage), the turn reruns on the next one; if it fails
+partway, the user sees an error rather than a half-repeated turn.
+
+Tests (`tests/genie.test.ts`) drive the engine with a scripted fake model, so they check what code does
+around the model: `place_order` is never offered, only code places orders, previews always appear,
+reconfirmation above ₹2,000, stated allergies enforced, the clarification limit and the fallback.
+
 ## Trade-offs
 
 - Opening hours are not enforced yet (only the open/closed flag), to be added behind a flag.

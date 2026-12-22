@@ -6,11 +6,13 @@ Three parts, one Next.js app:
 
 1. **Commerce API**: restaurants, menus, carts, order previews, orders and tracking, backed by Postgres.
 2. **Remote MCP server** at `/mcp` (Streamable HTTP, per-user bearer token) exposing the 8 tools `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `update_cart_item` and `get_order_history`.
-3. **Genie**: a web chat agent that uses the same tools. *(Day 3)*
+3. **Genie**: a streaming web chat agent that orders through the same MCP tools. It shows every tool call,
+   keeps a live cart, and only orders after you say yes.
 
 **Live:** https://twiggy-genie-gilt.vercel.app · MCP endpoint: `https://twiggy-genie-gilt.vercel.app/mcp`
 
-> Status: Day 2 done: commerce domain (search, menus, cart, confirmation protocol, orders, lifecycle) and the MCP server. Genie (the web agent) is next.
+> Status: Day 3: Genie built and tested with a scripted model; it runs on free LLM tiers (Gemini, with Groq
+> as fallback) once their keys are set. Next: the eval harness.
 
 ## Quick start
 
@@ -106,6 +108,31 @@ so an agent can recover. Every tool call is logged (tool, result code, latency) 
   ```
 
 Check a deployment end to end: `npm run mcp:smoke -- https://twiggy-genie-gilt.vercel.app`.
+
+## Genie
+
+Log in and the home page becomes the Genie chat. Genie uses free LLM tiers:
+
+| Variable | Default | Where to get it |
+|---|---|---|
+| `GOOGLE_GENERATIVE_AI_API_KEY` | (none) | Google AI Studio, free key |
+| `GENIE_MODEL` | `gemini-3.5-flash` | main model |
+| `GROQ_API_KEY` | (none) | Groq console, free key |
+| `GENIE_FALLBACK_MODEL` | `openai/gpt-oss-120b` | used if the main model fails before answering |
+
+A provider without a key is skipped. With no key at all, Genie says so instead of failing.
+
+**The LLM proposes, code decides:**
+- The LLM gets the MCP tools **except `place_order`**. When a preview is pending and you reply with a clear
+  yes ("yes", "haan kar do", "go ahead"), **code** places the order. Above ₹2,000 it asks once more.
+- If the LLM changes the cart but forgets to preview it, code previews it, so you always see a summary.
+- Constraints you state in chat ("no dairy", "I'm vegetarian", "under ₹500 total") are parsed by code and
+  enforced by the server for the rest of the chat. They can only make things stricter.
+- At most one clarifying question per request.
+- A reply that claims an order was placed when none was gets corrected.
+
+Headless (for evals): `POST /api/genie/turn` with `{"message": "...", "session_id": "...", "stream": false}`
+and a bearer token returns the reply, all events (tool calls with timings, previews, orders) and the model used.
 
 ## Data
 
