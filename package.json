@@ -12,13 +12,15 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx scripts/migrate.ts",
-    "db:seed": "node --env-file-if-exists=.env.local --import tsx scripts/seed.ts"
+    "db:seed": "node --env-file-if-exists=.env.local --import tsx scripts/seed.ts",
+    "mcp:smoke": "tsx scripts/mcp-smoke.ts"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "postgres": "^4.3.0",
@@ -27,6 +29,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.8",
     "@types/react": "^19",
