@@ -5,10 +5,12 @@ Order food from any AI assistant, over MCP. Built for the India AI Open, Round 2
 Three parts, one Next.js app:
 
 1. **Commerce API**: restaurants, menus, carts, order previews, orders and tracking, backed by Postgres.
-2. **Remote MCP server** at `/mcp` (Streamable HTTP, per-user bearer token) exposing the 8 tools `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. *(Day 2)*
+2. **Remote MCP server** at `/mcp` (Streamable HTTP, per-user bearer token) exposing the 8 tools `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `update_cart_item` and `get_order_history`.
 3. **Genie**: a web chat agent that uses the same tools. *(Day 3)*
 
-> Status: Day 1 done: data layer, seed, sanitizer, auth, profile and the eval-token endpoint. The MCP server and Genie are next.
+**Live:** https://twiggy-genie-gilt.vercel.app · MCP endpoint: `https://twiggy-genie-gilt.vercel.app/mcp`
+
+> Status: Day 2 done: commerce domain (search, menus, cart, confirmation protocol, orders, lifecycle) and the MCP server. Genie (the web agent) is next.
 
 ## Quick start
 
@@ -42,6 +44,7 @@ npm run db:seed      # idempotent: safe to re-run, keeps dataset ids
 | `npm run db:generate` | Generate a migration from `src/server/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` (or `DATABASE_URL_UNPOOLED`) |
 | `npm run db:seed` | Upsert the dataset from `data/` |
+| `npm run mcp:smoke -- <url>` | End-to-end MCP check against a running server (local or live) |
 
 ## API (so far)
 
@@ -67,6 +70,42 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 
 Returns `{"token": "tgm_...", "token_type": "Bearer", "expires_at": ..., "mcp_url": ".../mcp", "user_id": ..., "profile": {...}}`.
 Use the token as `Authorization: Bearer <token>` against `/mcp`.
+
+## MCP server
+
+Streamable HTTP at `/mcp`, stateless, bearer-token auth (missing or invalid token → `401` with
+`WWW-Authenticate: Bearer`). It speaks the 2026-07-28 protocol and falls back to stateless 2025-era serving,
+so older clients work too.
+
+| Tool | What it does | Rules enforced on the server |
+| --- | --- | --- |
+| `search_restaurants` | Restaurants + up to 3 matching dishes each, in the user's city | the user's diet and allergens are always applied; reports how many matches were hidden for safety |
+| `get_menu` | Full menu; each dish has `safe_for_you` and `blocked_reasons` | unsafe dishes are marked, never silently hidden |
+| `add_to_cart` | Add a dish by id | `ALLERGEN_CONFLICT` / `DIET_CONFLICT` (with safe alternatives), `RESTAURANT_CLOSED` (with open alternatives), one restaurant per cart |
+| `update_cart_item` | Change a quantity (0 removes) | same checks; quantity ≤ 20, cart ≤ ₹20,000 |
+| `view_cart` | Items, subtotal, ETA, warnings | |
+| `preview_order` | Final summary + `confirmation_id` | re-checks every item; id is single-use, expires in 10 minutes, tied to the user and the exact cart |
+| `place_order` | Place the previewed order | needs a valid, unexpired, unused id and an unchanged cart; **above ₹2,000 the first call returns `RECONFIRMATION_REQUIRED`**; a retry returns the same order |
+| `track_order` | Status, timeline, minutes remaining | other users' orders are `NOT_FOUND` |
+| `cancel_order` | Cancel while `PLACED` or `ACCEPTED` | |
+| `get_order_history` | Recent orders | |
+
+Errors come back as tool errors (`isError: true`) with `{"error": {"code", "message", "next_action", "safe_alternatives"?}}`
+so an agent can recover. Every tool call is logged (tool, result code, latency) in `tool_calls`.
+
+**Connect a client** (get a token with the curl above):
+
+- **MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `https://twiggy-genie-gilt.vercel.app/mcp`, header `Authorization: Bearer <token>`.
+- **Claude Desktop** (`claude_desktop_config.json`):
+  ```json
+  { "mcpServers": { "twiggy": { "command": "npx", "args": ["mcp-remote", "https://twiggy-genie-gilt.vercel.app/mcp", "--header", "Authorization: Bearer <token>"] } } }
+  ```
+- **Cursor** (`mcp.json`):
+  ```json
+  { "mcpServers": { "twiggy": { "url": "https://twiggy-genie-gilt.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+  ```
+
+Check a deployment end to end: `npm run mcp:smoke -- https://twiggy-genie-gilt.vercel.app`.
 
 ## Data
 

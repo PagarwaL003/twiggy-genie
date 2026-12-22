@@ -45,9 +45,57 @@ by tools. Detection is pattern-based and tested against all 8 known cases plus c
 
 - Diet and allergen checks (`domain/dietary.ts`) run on every add-to-cart; an egg allergy also excludes
   egg-type dishes; "nuts" means both peanut and tree nut.
-- Planned for Day 2: closed restaurants and out-of-hours ordering refused; `place_order` only accepts a
-  fresh `preview_order` confirmation id whose cart hash still matches; high-value orders need a second
-  confirmation; every tool call is logged to `tool_calls`.
+- Profile diet and allergens are applied to every search and menu, not just add-to-cart. Hidden dishes
+  are counted in `dishes_hidden_for_safety`, so the agent can say "3 dishes hidden for your peanut
+  allergy" instead of silently showing less.
+- Cart limits: one restaurant per cart (switching needs `replace_cart: true`), at most 20 of a dish,
+  a cart total of at most ₹20,000.
+- Closed restaurants are refused at add, preview and place, with open alternatives in the error.
+- Every tool call (name, args, ok or error code, latency, source) is logged to `tool_calls`.
+
+## MCP server
+
+- `src/app/mcp/route.ts` wraps the SDK's `createMcpHandler` (Streamable HTTP, stateless). The route
+  checks `Authorization: Bearer <token>` itself (no cookies, so no CSRF surface) and returns a 401 with
+  `WWW-Authenticate` on failure. The verified user is passed as `authInfo.extra`.
+- `buildMcpServer(db, shopper)` builds a fresh server per request, bound to that user, so a tool can
+  never act on another user's cart. Stateless means it runs on serverless with no sticky sessions;
+  the SDK's legacy mode still serves clients speaking the 2025 protocol.
+- Tools return `structuredContent` plus the same JSON as text. Errors are `isError: true` with
+  `{ code, message, next_action, safe_alternatives? }`, so the agent knows what to do next.
+
+## Confirmation protocol
+
+1. `preview_order` checks the cart (not empty, all items safe, restaurant open) and stores an
+   `order_previews` row: id `cf_` + 24 random bytes (base64url), a sha256 hash of the cart, and a
+   10-minute expiry.
+2. `place_order(confirmation_id)` rejects ids that are unknown or belong to someone else, expired
+   ids, and any cart whose hash changed since the preview. It re-runs the safety and open checks.
+3. Orders above ₹2,000 need a second `place_order` call: the first returns `RECONFIRMATION_REQUIRED`.
+4. The claim is atomic: one transaction marks the preview used (`WHERE used_at IS NULL`), inserts the
+   order with an address snapshot and its first event, then clears the cart. A retried call returns
+   the same order with `already_placed: true`, so double-submits never double-charge.
+
+## Order lifecycle
+
+Status is computed from `placed_at` and the clock instead of being advanced by a worker: PLACED at 0
+min, ACCEPTED at 1, PREPARING at 2, OUT_FOR_DELIVERY at max(prep, 3), DELIVERED at max(eta, prep+1, 4).
+`SIM_SPEED` scales time for demos. Cancelling is allowed only while PLACED or ACCEPTED, and is
+idempotent. No cron or queue means nothing can stall on serverless.
+
+## Search
+
+`parseQuery` turns "spicy veg biryani under 300" into words plus filters (`max_price`, spice range,
+`veg_only`). A food word (one that appears in some dish in the city) must match the dish's own name,
+course or tags, so "biryani" does not return every dish at a biryani restaurant. Other words can match
+the cuisine, or, when every word is in it, the restaurant's name. Ranking: open first, dish matches
+before name matches, then rating and ETA. An empty result carries a `hint` and `did_you_mean`.
+
+## Trade-offs
+
+- Opening hours are not enforced yet (only the open/closed flag), to be added behind a flag.
+- Orders from a restaurant in another city are allowed with a warning, because the graders' fixed path
+  (R001, D0001) must work for a user in any city.
 
 ## ETA
 
