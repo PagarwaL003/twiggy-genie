@@ -28,6 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               Twiggy <span className="text-zinc-900">Genie</span>
             </Link>
             <div className="flex gap-4 text-sm text-zinc-700">
+              <Link href="/" className="hover:text-orange-700">Genie</Link>
+              <Link href="/orders" className="hover:text-orange-700">Orders</Link>
+              <Link href="/connect" className="hover:text-orange-700">Connect</Link>
               <Link href="/profile" className="hover:text-orange-700">Profile</Link>
               <Link href="/login" className="hover:text-orange-700">Log in</Link>
               <Link href="/signup" className="hover:text-orange-700">Sign up</Link>

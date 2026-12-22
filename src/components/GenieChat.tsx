@@ -276,7 +276,10 @@ function CardView({ card, active, onSend }: { card: Card; active: boolean; onSen
         </p>
         <button disabled={!active} onClick={() => onSend("Where is my order?")} className="mt-2 rounded-md border border-green-300 px-2 py-1 hover:bg-green-100 disabled:opacity-50">
           Track it
-        </button>
+        </button>{" "}
+        <a href={`/orders/${String(o.order_id)}`} className="mt-2 inline-block rounded-md border border-green-300 px-2 py-1 hover:bg-green-100">
+          Live status
+        </a>
       </div>
     );
   }

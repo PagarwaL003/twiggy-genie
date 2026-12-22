@@ -4,6 +4,7 @@ import { POST as logout } from "@/app/api/auth/logout/route";
 import { POST as signup } from "@/app/api/auth/signup/route";
 import { PUT as putProfile } from "@/app/api/me/profile/route";
 import { GET as me } from "@/app/api/me/route";
+import * as tokens from "@/app/api/me/tokens/route";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { CITY_CENTROIDS } from "@/server/domain/geo";
 
@@ -135,5 +136,31 @@ describe("profile updates", () => {
     );
     expect(upd.status).toBe(400);
     expect((await upd.json()).error.code).toBe("ADDRESS_OUTSIDE_CITY");
+  });
+});
+
+describe("personal MCP tokens (/api/me/tokens)", () => {
+  it("only a browser session can mint them; a minted token works and can be revoked", async () => {
+    const cookie = sessionCookie(await signup(request("POST", "/api/auth/signup", newAccount())));
+    const created = await tokens.POST(request("POST", "/api/me/tokens", { label: "Cursor" }, { cookie }));
+    expect(created.status).toBe(201);
+    const { token } = await created.json();
+    expect(token.startsWith("tgm_")).toBe(true);
+
+    // The MCP token authenticates API calls but cannot mint more tokens.
+    const bearer = { authorization: `Bearer ${token}` };
+    expect((await me(request("GET", "/api/me", undefined, bearer))).status).toBe(200);
+    const denied = await tokens.POST(request("POST", "/api/me/tokens", {}, bearer));
+    expect(denied.status).toBe(403);
+    expect((await denied.json()).error.code).toBe("SESSION_REQUIRED");
+
+    const list = await (await tokens.GET(request("GET", "/api/me/tokens", undefined, { cookie }))).json();
+    expect(list.tokens).toHaveLength(1);
+    expect(list.tokens[0]).toMatchObject({ label: "Cursor", revoked: false });
+    expect(JSON.stringify(list)).not.toContain(token); // secret never listed
+
+    const revoked = await tokens.DELETE(request("DELETE", `/api/me/tokens?id=${list.tokens[0].id}`, undefined, { cookie }));
+    expect(revoked.status).toBe(200);
+    expect((await me(request("GET", "/api/me", undefined, bearer))).status).toBe(401);
   });
 });
