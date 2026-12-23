@@ -1,10 +1,10 @@
 import { and, eq, ne } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEvalUser, type NewProfile } from "@/server/auth/users";
 import { getDb } from "@/server/db/client";
 import { dishes, orderPreviews, restaurants } from "@/server/db/schema";
 import { addToCart, updateCartItem, viewCart } from "@/server/domain/cart";
-import { getMenu, searchRestaurants, type Shopper } from "@/server/domain/catalog";
+import { getMenu, searchRestaurants, withinOpenHours, type Shopper } from "@/server/domain/catalog";
 import { checkDish } from "@/server/domain/dietary";
 import { TwiggyError } from "@/server/domain/errors";
 import { cancelOrder, placeOrder, previewOrder, statusAt, trackOrder } from "@/server/domain/orders";
@@ -135,6 +135,32 @@ describe("cart guardrails", () => {
     const err = await failure(() => addToCart(db, s, { dish_id: dish.id }));
     expect(err.code).toBe("RESTAURANT_CLOSED");
     expect((err.extra.safe_alternatives as unknown[]).length).toBe(3);
+  });
+
+  it("reads opening hours in IST, including ranges past midnight", () => {
+    const ist = (hhmm: string) => new Date(`2026-12-24T${hhmm}:00+05:30`);
+    expect(withinOpenHours("10:00-23:00", ist("12:00"))).toBe(true);
+    expect(withinOpenHours("10:00-23:00", ist("23:30"))).toBe(false);
+    expect(withinOpenHours("18:00-02:00", ist("01:00"))).toBe(true);
+    expect(withinOpenHours("18:00-02:00", ist("12:00"))).toBe(false);
+  });
+
+  it("enforces opening hours only when ENFORCE_OPEN_HOURS is on", async () => {
+    const db = await getDb();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T03:00:00+05:30")); // R001 opens 10:00-23:00
+    try {
+      await expect(addToCart(db, await shopper(), { dish_id: "D0001" })).resolves.toBeDefined();
+      process.env.ENFORCE_OPEN_HOURS = "1";
+      const err = await failure(async () => addToCart(db, await shopper(), { dish_id: "D0001" }));
+      expect(err.code).toBe("RESTAURANT_CLOSED");
+      expect(err.message).toContain("opening hours");
+      vi.setSystemTime(new Date("2026-12-24T12:00:00+05:30"));
+      await expect(addToCart(db, await shopper(), { dish_id: "D0001" })).resolves.toBeDefined();
+    } finally {
+      delete process.env.ENFORCE_OPEN_HOURS;
+      vi.useRealTimers();
+    }
   });
 
   it("rejects unknown dishes and keeps one restaurant per cart", async () => {
