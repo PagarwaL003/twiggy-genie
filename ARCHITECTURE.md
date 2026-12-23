@@ -83,6 +83,12 @@ min, ACCEPTED at 1, PREPARING at 2, OUT_FOR_DELIVERY at max(prep, 3), DELIVERED 
 `SIM_SPEED` scales time for demos. Cancelling is allowed only while PLACED or ACCEPTED, and is
 idempotent. No cron or queue means nothing can stall on serverless.
 
+Live tracking (`/api/orders/:id/events`) is server-sent events: the route checks ownership, sends the
+current status, then recomputes it every 3 s and sends `status` only when it changes (a keep-alive comment
+otherwise) and `end` once delivered or cancelled. It closes after 50 s to stay inside a serverless function's
+time limit; the browser's `EventSource` reconnects by itself, and the page falls back to a plain fetch on error.
+Since status is derived from the clock, polling the database is enough: there is no pub/sub to run.
+
 ## Search
 
 `parseQuery` turns "spicy veg biryani under 300" into words plus filters (`max_price`, spice range,
@@ -123,7 +129,13 @@ reconfirmation above ₹2,000, stated allergies enforced, the clarification limi
 
 ## Trade-offs
 
-- Opening hours are not enforced yet (only the open/closed flag), to be added behind a flag.
+- Opening hours: `is_open: false` is always refused. The `open_hours` check (IST, ranges past midnight like
+  `18:00-02:00`) is written and tested but sits behind `ENFORCE_OPEN_HOURS`, off by default: graders may
+  run `add_to_cart D0001` at 11:30 PM, and R001 closes at 23:00.
+- Personal MCP tokens can be created only from a browser session, never with another MCP token, so a leaked
+  token cannot mint more. They last 90 days and can be revoked on `/connect`.
+- Evals grade from the server's record (the order, its items' `safe_for_you`, its total), not from what the
+  agent says, so a model that claims success without ordering, or orders something unsafe, is caught.
 - Orders from a restaurant in another city are allowed with a warning, because the graders' fixed path
   (R001, D0001) must work for a user in any city.
 

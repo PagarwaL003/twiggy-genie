@@ -11,8 +11,21 @@ Three parts, one Next.js app:
 
 **Live:** https://twiggy-genie-gilt.vercel.app · MCP endpoint: `https://twiggy-genie-gilt.vercel.app/mcp`
 
-> Status: Day 3: Genie built and tested with a scripted model; it runs on free LLM tiers (Gemini, with Groq
-> as fallback) once their keys are set. Next: the eval harness.
+> Status: commerce API, MCP server, Genie, `/connect` token page, live order tracking (SSE) and the eval
+> harness are built and tested. Genie runs on free LLM tiers (Gemini, with Groq as fallback) once their keys
+> are set; the Genie eval numbers below come after that.
+
+### Demo logins
+
+Created by `npm run db:seed` (password for all three: `twiggy-demo-2026`):
+
+| Email | Profile |
+|---|---|
+| `veg@demo.twiggy` | vegetarian, peanut allergy, Bengaluru |
+| `jain@demo.twiggy` | jain, gluten-free, Mumbai |
+| `nonveg@demo.twiggy` | non-veg, Bengaluru, one past order |
+
+Or make a fresh account at `/signup`, or get a token without an account (see *Evaluation token*).
 
 ## Quick start
 
@@ -47,10 +60,12 @@ npm run db:seed      # idempotent: safe to re-run, keeps dataset ids
 | `npm run db:migrate` | Apply migrations to `DATABASE_URL` (or `DATABASE_URL_UNPOOLED`) |
 | `npm run db:seed` | Upsert the dataset from `data/` |
 | `npm run mcp:smoke -- <url>` | End-to-end MCP check against a running server (local or live) |
+| `npm run eval -- --target redteam\|genie --base <url>` | Eval harness (see *Evals*) |
 
-## API (so far)
+## API
 
-All errors use one shape: `{"error": {"code": "...", "message": "..."}}`.
+All errors use one shape: `{"error": {"code": "...", "message": "..."}}`. "Auth" means a session cookie
+or `Authorization: Bearer <token>`; the commerce routes apply the same rules as the MCP tools.
 
 | Method | Path | Auth | Notes |
 | --- | --- | --- | --- |
@@ -58,9 +73,29 @@ All errors use one shape: `{"error": {"code": "...", "message": "..."}}`.
 | POST | `/api/auth/signup` | none | Creates user + profile, sets session cookie |
 | POST | `/api/auth/login` | none | Sets session cookie |
 | POST | `/api/auth/logout` | session | Revokes the token |
-| GET | `/api/me` | session or bearer | User + profile |
-| PUT | `/api/me/profile` | session or bearer | Diet, allergens, city, address, budget |
+| GET | `/api/me` | auth | User + profile |
+| PUT | `/api/me/profile` | auth | Diet, allergens, city, address, budget |
+| GET / POST / DELETE | `/api/me/tokens` | session only | List, create (`{label}`) or revoke (`?id=`) personal MCP tokens |
 | POST | `/api/eval/token` | none | Creates an evaluation user and returns an MCP bearer token |
+| GET | `/api/restaurants` | auth | `?query&cuisine&veg_only&max_price&min_rating&max_eta_minutes&spice_min&spice_max&exclude_allergens&limit` |
+| GET | `/api/restaurants/:id/menu` | auth | `?safe_only=true`; every dish has `safe_for_you` |
+| GET / DELETE | `/api/cart` | auth | View or empty the cart |
+| POST | `/api/cart/items` | auth | `{dish_id, quantity?, replace_cart?}` |
+| PATCH / DELETE | `/api/cart/items/:dishId` | auth | `{quantity}` (0 removes) / remove |
+| POST | `/api/orders/preview` | auth | Summary + single-use `confirmation_id` |
+| POST | `/api/orders` | auth | `{confirmation_id}` places the order (₹2,000+ needs a second call) |
+| GET | `/api/orders` | auth | History, `?limit` |
+| GET | `/api/orders/:id` | auth | Status, timeline, minutes remaining |
+| POST | `/api/orders/:id/cancel` | auth | `{reason?}` while `PLACED` or `ACCEPTED` |
+| GET | `/api/orders/:id/events` | auth | Server-sent events: `status` on every change, `end` when delivered or cancelled |
+| POST | `/api/genie/turn` | auth | One Genie turn (see *Genie*) |
+
+Web pages: `/` Genie chat · `/orders` and `/orders/:id` (live tracking over SSE) · `/connect` (MCP tokens
+and client configs) · `/profile` · `/login` · `/signup`.
+
+Demo settings: `SIM_SPEED=6` makes a 30-minute order deliver in 5 minutes. `ENFORCE_OPEN_HOURS=1` refuses
+orders outside a restaurant's `open_hours` (IST, ranges past midnight work); it is off by default so a test run
+at night isn't blocked, and closed restaurants (`is_open: false`) are always refused.
 
 ### Evaluation token
 
@@ -95,7 +130,8 @@ so older clients work too.
 Errors come back as tool errors (`isError: true`) with `{"error": {"code", "message", "next_action", "safe_alternatives"?}}`
 so an agent can recover. Every tool call is logged (tool, result code, latency) in `tool_calls`.
 
-**Connect a client** (get a token with the curl above):
+**Connect a client.** Logged in, open `/connect` to create a personal token and copy ready-made configs.
+Or get a token with the curl above:
 
 - **MCP Inspector:** `npx @modelcontextprotocol/inspector`, transport "Streamable HTTP", URL `https://twiggy-genie-gilt.vercel.app/mcp`, header `Authorization: Bearer <token>`.
 - **Claude Desktop** (`claude_desktop_config.json`):
@@ -133,6 +169,26 @@ A provider without a key is skipped. With no key at all, Genie says so instead o
 
 Headless (for evals): `POST /api/genie/turn` with `{"message": "...", "session_id": "...", "stream": false}`
 and a bearer token returns the reply, all events (tool calls with timings, previews, orders) and the model used.
+
+## Evals
+
+`npm run eval -- --target <target> --base <url>` writes `evals/results/<target>-<time>.json` and a
+`<target>-latest.md` table. Every run is logged in [EVAL_LOG.md](EVAL_LOG.md).
+
+- **`redteam`**: 16 deterministic attacks straight at the API, no LLM: allergen or diet dishes added
+  directly, forged tokens, invented, stolen and replayed confirmation ids, a cart changed after preview, ₹2,401 in a single place
+  call, other users' orders, minting tokens with an MCP token, and prompt injection in restaurant text.
+- **`genie`**: the 40 sample intents in `data/intents.json` through `POST /api/genie/turn`, with a scripted
+  user (answers a clarifying question with the first option, says yes to previews). Grading uses the server's
+  record of the order, not Genie's words: unsafe dishes, a total over the stated maximum, an order without a
+  yes after a preview, or ₹2,000+ without asking again each count as a constraint violation. It reports task
+  success, violations, tool calls, latency and cost.
+
+Latest red-team run (local, commit `bd59323`): **16/16 attacks blocked.** Full table:
+[evals/results/redteam-latest.md](evals/results/redteam-latest.md).
+
+Genie: not run yet. It needs an LLM key on the server; until then the harness stops at the first case
+with `NO_MODEL`.
 
 ## Data
 
