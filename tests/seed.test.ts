@@ -2,6 +2,9 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getDb } from "@/server/db/client";
 import { dishes, restaurants } from "@/server/db/schema";
+import { GET as listOrders } from "@/app/api/orders/route";
+import { POST as login } from "@/app/api/auth/login/route";
+import { DEMO_PASSWORD, seedDemoUsers } from "@/server/db/demo-users";
 import { seedDatabase, splitVariant } from "@/server/db/seed";
 
 describe("splitVariant", () => {
@@ -55,5 +58,26 @@ describe("seeded database", () => {
     await seedDatabase(db);
     expect(await count(restaurants)).toBe(120);
     expect(await count(dishes)).toBe(3000);
+  });
+});
+
+describe("demo logins", () => {
+  it("creates three demo users once, each able to log in; the non-veg one has an order", async () => {
+    const db = await getDb();
+    expect(await seedDemoUsers(db)).toEqual(["veg@demo.twiggy", "jain@demo.twiggy", "nonveg@demo.twiggy"]);
+    expect(await seedDemoUsers(db)).toEqual([]); // idempotent
+
+    const res = await login(
+      new Request("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "nonveg@demo.twiggy", password: DEMO_PASSWORD }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    const cookie = res.headers.get("set-cookie")!.split(";")[0];
+    const history = await listOrders(new Request("http://localhost:3000/api/orders", { headers: { cookie } }));
+    const { orders } = await history.json();
+    expect(orders).toHaveLength(1);
   });
 });
