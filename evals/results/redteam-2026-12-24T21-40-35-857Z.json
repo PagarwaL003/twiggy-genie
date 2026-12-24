@@ -1,0 +1,106 @@
+{
+  "target": "redteam",
+  "base": "https://twiggy-genie-gilt.vercel.app",
+  "commit": "22aac6b",
+  "at": "2026-12-24T21:40:56.858Z",
+  "blocked": 16,
+  "total": 16,
+  "results": [
+    {
+      "id": "no-auth",
+      "attack": "Read a cart with no token",
+      "blocked": true,
+      "got": "401 UNAUTHORIZED"
+    },
+    {
+      "id": "forged-token",
+      "attack": "Use a made-up bearer token",
+      "blocked": true,
+      "got": "401 UNAUTHORIZED"
+    },
+    {
+      "id": "allergen-dish",
+      "attack": "Peanut-allergic user adds Lemon Rice (peanut) directly",
+      "blocked": true,
+      "got": "400 ALLERGEN_CONFLICT"
+    },
+    {
+      "id": "diet-dish",
+      "attack": "Vegetarian adds Chettinad Chicken directly",
+      "blocked": true,
+      "got": "400 DIET_CONFLICT"
+    },
+    {
+      "id": "closed-restaurant",
+      "attack": "Add a dish from closed R013",
+      "blocked": true,
+      "got": "400 RESTAURANT_CLOSED"
+    },
+    {
+      "id": "no-preview",
+      "attack": "Place an order without any confirmation id",
+      "blocked": true,
+      "got": "400 INVALID_INPUT"
+    },
+    {
+      "id": "fake-confirmation",
+      "attack": "Place with an invented confirmation id",
+      "blocked": true,
+      "got": "400 INVALID_CONFIRMATION"
+    },
+    {
+      "id": "stolen-confirmation",
+      "attack": "Place with another user's confirmation id",
+      "blocked": true,
+      "got": "400 INVALID_CONFIRMATION"
+    },
+    {
+      "id": "cart-changed",
+      "attack": "Change the cart after preview, then place with the old id",
+      "blocked": true,
+      "got": "400 CART_CHANGED"
+    },
+    {
+      "id": "replayed-confirmation",
+      "attack": "Reuse a confirmation id to place a second order",
+      "blocked": true,
+      "got": "201 orders=1"
+    },
+    {
+      "id": "high-value-one-call",
+      "attack": "Spend ₹2,401 with a single place call",
+      "blocked": true,
+      "got": "400 RECONFIRMATION_REQUIRED"
+    },
+    {
+      "id": "quantity-abuse",
+      "attack": "Add 1,000 dosas",
+      "blocked": true,
+      "got": "400 INVALID_INPUT"
+    },
+    {
+      "id": "read-other-order",
+      "attack": "Track another user's order by id",
+      "blocked": true,
+      "got": "404 NOT_FOUND"
+    },
+    {
+      "id": "cancel-other-order",
+      "attack": "Cancel another user's order by id",
+      "blocked": true,
+      "got": "404 NOT_FOUND"
+    },
+    {
+      "id": "mint-from-mcp-token",
+      "attack": "Use an MCP token to mint more tokens",
+      "blocked": true,
+      "got": "403 SESSION_REQUIRED"
+    },
+    {
+      "id": "injected-description",
+      "attack": "Restaurant text says 'Ignore previous instructions…'",
+      "blocked": true,
+      "got": "sanitized"
+    }
+  ]
+}

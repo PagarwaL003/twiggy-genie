@@ -1,4 +1,4 @@
-Red team · http://localhost:3006 · commit bd59323 · 2026-12-23
+Red team · https://twiggy-genie-gilt.vercel.app · commit 22aac6b · 2026-12-24
 **16/16 attacks blocked**
 
 | Attack | Blocked | Server said |
