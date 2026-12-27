@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![CI](https://github.com/PagarwaL003/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/PagarwaL003/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant, over MCP. Built for the India AI Open, Round 2 (AI Engineer · Build track).
 
 Three parts, one Next.js app:
@@ -11,9 +13,28 @@ Three parts, one Next.js app:
 
 **Live:** https://twiggy-genie-gilt.vercel.app · MCP endpoint: `https://twiggy-genie-gilt.vercel.app/mcp`
 
-> Status: commerce API, MCP server, Genie, `/connect` token page, live order tracking (SSE) and the eval
-> harness are built and tested. Genie runs on free LLM tiers (Gemini, with Groq as fallback) once their keys
-> are set; the Genie eval numbers below come after that.
+### Feature status
+
+| Item | Status | Notes |
+|---|---|---|
+| M1 Auth, profile, per-user data | ✅ | signup/login, profile with address, diet, allergens, budget; carts and orders scoped to the user |
+| M2 Commerce API | ✅ | search by cuisine, veg, price, rating, ETA; menus; cart; lifecycle PLACED → DELIVERED driven by a simulator; closed restaurants refuse orders |
+| M3 MCP server | ✅ | `/mcp` Streamable HTTP, per-user bearer token, zod schemas, the 8 required tools; `place_order` needs a valid, unexpired, single-use id |
+| M4 Genie agent | ✅ | multi-turn ("make it two", swaps), at most one clarifying question, always a preview and a "yes" before ordering |
+| M5 Guardrails in code | ✅ | allergen, diet and budget checks in the domain layer; reconfirmation above ₹2,000; injected restaurant text sanitized |
+| M6 Evals | ✅ | `npm run eval`: 40 sample intents through Genie, 16 red-team attacks; results below and in [EVAL_LOG.md](EVAL_LOG.md) |
+| G1 Streaming + tool trace | ✅ | streamed replies, a chip per tool call with timing |
+| G2 Preference memory | ⚠️ | Genie can read order history (`get_order_history`); no "your usual" greeting chip |
+| G3 Live tracking | ✅ | server-sent events on `/api/orders/:id/events`, live order page |
+| Bonus: Hinglish | ⚠️ | Hinglish confirmations ("haan", "theek hai") are understood; replies follow the model |
+| Bonus: voice, group orders, time/weather suggestions | ❌ | not built |
+
+### Known limitations
+
+- Free LLM tiers: Gemini can be overloaded; Genie gives each model 20 s, then falls back to Groq.
+- Opening hours are stored but only enforced with `ENFORCE_OPEN_HOURS=1`, so the demo works at any hour.
+- One restaurant per cart.
+- The injection filter is a sentence-level rule set, not a classifier.
 
 ### Demo logins
 
@@ -187,8 +208,13 @@ and a bearer token returns the reply, all events (tool calls with timings, previ
 Latest red-team run (local, commit `bd59323`): **16/16 attacks blocked.** Full table:
 [evals/results/redteam-latest.md](evals/results/redteam-latest.md).
 
-Genie: not run yet. It needs an LLM key on the server; until then the harness stops at the first case
-with `NO_MODEL`.
+Latest Genie run (local, commit `3966a7c`, gemini-3.5-flash-lite with Groq fallback, 27 Dec 2026):
+
+| Cases | Task success | Constraint violations | Avg tool calls | Avg latency | Cost |
+|---|---|---|---|---|---|
+| 40 | 78% (31/40) | 0 | 3.6 | 11.2 s | ₹0 (free tiers) |
+
+What failed and why is in [EVAL_LOG.md](EVAL_LOG.md); full table: [evals/results/genie-latest.md](evals/results/genie-latest.md).
 
 ## Data
 
