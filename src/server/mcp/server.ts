@@ -95,11 +95,13 @@ export function buildMcpServer(db: Db, shopper: Shopper, source: "mcp" | "genie"
       query: z.string().max(200).optional().describe("Food, cuisine or restaurant words."),
       cuisine: z.string().max(40).optional().describe("Exact cuisine, e.g. North Indian, Chinese, Biryani, Desserts."),
       veg_only: z.boolean().optional(),
-      max_price: z.number().int().positive().optional().describe("Maximum price per dish, in rupees."),
+      // Plain numbers, not integers: some models send 2.5 or 300.0, and the
+      // provider then rejects the whole tool call.
+      max_price: z.number().positive().optional().describe("Maximum price per dish, in rupees."),
       min_rating: z.number().min(0).max(5).optional().describe("Minimum restaurant rating."),
-      max_eta_minutes: z.number().int().positive().optional().describe("Maximum delivery time in minutes."),
-      spice_min: z.number().int().min(0).max(5).optional(),
-      spice_max: z.number().int().min(0).max(5).optional(),
+      max_eta_minutes: z.number().positive().optional().describe("Maximum delivery time in minutes."),
+      spice_min: z.number().min(0).max(5).optional().describe("Lowest spice level, 0 (mild) to 5 (very hot)."),
+      spice_max: z.number().min(0).max(5).optional().describe("Highest spice level, 0 (mild) to 5 (very hot)."),
       exclude_allergens: z.array(z.string().max(30)).max(10).optional().describe("Extra allergens to avoid, on top of the profile's."),
       limit: z.number().int().min(1).max(10).optional().describe("Restaurants to return (default 5)."),
     }),
