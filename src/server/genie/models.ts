@@ -11,7 +11,7 @@ import type { LanguageModel } from "ai";
 
 export type NamedModel = { id: string; model: LanguageModel };
 
-export const DEFAULT_PRIMARY = "gemini-3.5-flash";
+export const DEFAULT_PRIMARY = "gemini-3.5-flash-lite";
 export const DEFAULT_FALLBACK = "openai/gpt-oss-120b";
 
 export function configuredModels(env: NodeJS.ProcessEnv = process.env): NamedModel[] {

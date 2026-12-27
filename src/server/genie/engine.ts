@@ -64,6 +64,8 @@ export type TurnInput = {
 export type TurnResult = { session_id: string; reply: string; events: GenieEvent[]; state: GenieState; model: string | null };
 
 const HISTORY_LIMIT = 20;
+/** Most time one model may spend on a turn before we fall back to the next. */
+const MODEL_TIMEOUT_MS = 20_000;
 const EMPTY_STATE: GenieState = {
   constraints: { allergens: [] },
   pending: null,
@@ -343,6 +345,9 @@ async function agentTurn(args: {
       tools,
       stopWhen: [stepCountIs(input.maxSteps ?? 8), hasToolCall("ask_clarifying_question")],
       maxRetries: 1,
+      // An overloaded model can hang; give up on it in time to try the next one
+      // inside Vercel's 60 s function limit.
+      abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
       onError: ({ error }) => {
         failure = error;
       },

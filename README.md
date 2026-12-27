@@ -152,7 +152,7 @@ Log in and the home page becomes the Genie chat. Genie uses free LLM tiers:
 | Variable | Default | Where to get it |
 |---|---|---|
 | `GOOGLE_GENERATIVE_AI_API_KEY` | (none) | Google AI Studio, free key |
-| `GENIE_MODEL` | `gemini-3.5-flash` | main model |
+| `GENIE_MODEL` | `gemini-3.5-flash-lite` | main model |
 | `GROQ_API_KEY` | (none) | Groq console, free key |
 | `GENIE_FALLBACK_MODEL` | `openai/gpt-oss-120b` | used if the main model fails before answering |
 
