@@ -338,6 +338,7 @@ async function agentTurn(args: {
     let failure: unknown = null;
     const callsBefore = llmToolCalls;
     let produced = false;
+    const deadline = AbortSignal.timeout(MODEL_TIMEOUT_MS);
     const result = streamText({
       model: m.model,
       system,
@@ -347,7 +348,7 @@ async function agentTurn(args: {
       maxRetries: 1,
       // An overloaded model can hang; give up on it in time to try the next one
       // inside Vercel's 60 s function limit.
-      abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
+      abortSignal: deadline,
       onError: ({ error }) => {
         failure = error;
       },
@@ -361,12 +362,15 @@ async function agentTurn(args: {
     } catch (err) {
       failure = err;
     }
+    // A timed-out stream can end quietly, without an error: treat it as a failure.
+    if (!failure && deadline.aborted) failure = new Error(`no answer within ${MODEL_TIMEOUT_MS / 1000} s`);
     if (!failure) {
       usedModel = m.id;
       break;
     }
     if (produced || llmToolCalls !== callsBefore) {
       emit({ type: "error", code: "LLM_FAILED", message: `The AI stopped partway (${errorText(failure)}).` });
+      if (!text.trim()) text = "Sorry, I couldn't finish that. Please try again.";
       usedModel = m.id;
       break;
     }
